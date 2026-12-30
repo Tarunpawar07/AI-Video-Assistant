@@ -1,57 +1,33 @@
-import os 
-from langchain_chroma import Chroma 
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_core.documents import Document
+from functools import lru_cache
+from uuid import uuid4
 
-CHROMA_DIR = "vector_db"
-COLLECTION_NAME = "meeting_transcript"
-EMBEDDING_MODEL  = "all-MiniLM-L6-v2"
 
+@lru_cache(maxsize=1)
 def get_embeddings():
+    from langchain_huggingface import HuggingFaceEmbeddings
     return HuggingFaceEmbeddings(
-        model_name = EMBEDDING_MODEL,
-        model_kwargs = {"device" : 'cpu'}
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        model_kwargs={"device": "cpu"},
     )
 
-def build_vector_store(transcript : str)->Chroma:
-    print("Building vector Store")
 
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size = 500,
-        chunk_overlap = 50
-    )
+def build_vector_store(transcript):
+    from langchain_chroma import Chroma
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+    splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     chunks = splitter.split_text(transcript)
-
-    docs = [
-        Document(page_content=chunk, metadata = {'chunk_index' : i})
-        for i,chunk in enumerate(chunks)
-    ]
-
-    embeddings = get_embeddings()
-    vector_store = Chroma.from_documents(
-        documents= docs,
-        embedding=embeddings,
-        collection_name=COLLECTION_NAME,
-        persist_directory=CHROMA_DIR
-    )
-
-    return vector_store
+    if not chunks:
+        raise ValueError("Cannot index an empty transcript.")
+    store = Chroma(collection_name="meeting_" + uuid4().hex,
+                   embedding_function=get_embeddings())
+    try:
+        for start in range(0, len(chunks), 128):
+            store.add_texts(chunks[start:start + 128])
+    except Exception:
+        store.delete_collection()
+        raise
+    return store
 
 
-
-def load_vector_store() ->Chroma:
-    embeddings = get_embeddings()
-    vector_store = Chroma(
-        collection_name=COLLECTION_NAME,
-        embedding_function= embeddings,
-        persist_directory=CHROMA_DIR
-    )
-
-    return vector_store
-
-def get_retriever(vector_store : Chroma, k :int = 4):
-    return vector_store.as_retriever(
-        search_type = 'similarity',
-        search_kwargs = {"k":k}
-    )
+def get_retriever(vector_store, k=4):
+    return vector_store.as_retriever(search_kwargs={"k": k})

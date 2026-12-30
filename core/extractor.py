@@ -1,52 +1,28 @@
-#Actionableitems , decision , questions 
-
-from langchain_mistralai import ChatMistralAI
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough, RunnableLambda
-import os 
+from core.summarizer import build_chain, split_transcript
 
 
-def get_llm():
-    return ChatMistralAI(model = "mistral-small-latest", mistral_api_key = os.getenv("MISTRAL_API_KEY"),temperature=0.2)
-
-
-
-def build_chain(system_prompt : str):
-    llm = get_llm()
-    return (
-        RunnablePassthrough() | RunnableLambda(lambda x : {"text" : x}) |ChatPromptTemplate.from_messages([
-        ("system", system_prompt),
-        ("human","{text}"),
-    ]) | llm |StrOutputParser()
-    )
-
-def extract_action_items(transcript:str)->str:
+def extract(transcript, subject):
     chain = build_chain(
-         "You are an expert meeting analyst. From the meeting transcript, "
-        "extract all action items. For each provide:\n"
-        "- Task description\n"
-        "- Owner (who is responsible)\n"
-        "- Deadline (if mentioned, else write 'Not specified')\n\n"
-        "Format as a numbered list. If none found say 'No action items found.'"
+        f"Extract {subject}. Output one item per line, no numbering or headings. "
+        "Use only explicit facts. If none, output exactly NONE."
     )
-
-    return chain.invoke(transcript)
-
-
-def extract_key_decisions(transcript: str) -> str:
-    chain = build_chain(
-        "You are an expert meeting analyst. From the meeting transcript, "
-        "extract all key decisions made. Format as a numbered list. "
-        "If none found say 'No key decisions found.'"
-    )
-    return chain.invoke(transcript)
+    items = {}
+    for part in split_transcript(transcript):
+        for line in chain.invoke({"text": part}).splitlines():
+            line = line.strip().lstrip("-*• ")
+            key = " ".join(line.casefold().split()).rstrip(".")
+            if key and key != "none":
+                items.setdefault(key, line)
+    return "\n".join(f"{i}. {v}" for i, v in enumerate(items.values(), 1)) or "None found."
 
 
-def extract_questions(transcript: str) -> str:
-    chain = build_chain(
-        "From the meeting transcript, extract all unresolved questions "
-        "or topics needing follow-up. Format as a numbered list. "
-        "If none found say 'No open questions found.'"
-    )
-    return chain.invoke(transcript)
+def extract_action_items(transcript):
+    return extract(transcript, "action items with task, owner and deadline if stated")
+
+
+def extract_key_decisions(transcript):
+    return extract(transcript, "key decisions")
+
+
+def extract_questions(transcript):
+    return extract(transcript, "unresolved questions and follow-up topics")

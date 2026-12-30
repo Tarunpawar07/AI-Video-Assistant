@@ -1,65 +1,70 @@
+import os
 from dotenv import load_dotenv
+
+load_dotenv()
+
 from utils.audio_processor import process_input
 from core.transcriber import transcribe_all
 from core.summarizer import summarize, generate_title
 from core.extractor import extract_action_items, extract_key_decisions, extract_questions
-from core.rag_engine import build_rag_chain, ask_question
+from core.vector_store import build_vector_store
+from core.rag_engine import load_rag_chain, ask_question
 
 
-load_dotenv()
+def validate_config(language, transcript_only):
+    if language not in ("english", "hinglish"):
+        raise ValueError("Choose english or hinglish.")
+    if language == "hinglish" and not os.getenv("SARVAM_API_KEY", "").strip():
+        raise ValueError("Set SARVAM_API_KEY in .env and restart for Hinglish.")
+    if not transcript_only and not os.getenv("MISTRAL_API_KEY", "").strip():
+        raise ValueError("Set MISTRAL_API_KEY in .env and restart, or select Transcript only.")
 
-def run_pipeline(source :str, language :str = "english") -> dict:
-    print("starting AI Video Assistant")
 
-    chunks = process_input(source)
+def run_pipeline(source, language="english", transcript_only=False, progress=lambda step: None):
+    validate_config(language, transcript_only)
+    progress("audio")
+    with process_input(source) as chunks:
+        progress("transcript")
+        transcript = transcribe_all(chunks, language).strip()
+    if not transcript:
+        raise ValueError("No speech detected. Check the audio track.")
+    result = {"transcript": transcript}
+    if transcript_only:
+        return result
+    progress("title")
+    result["title"] = generate_title(transcript)
+    progress("summary")
+    result["summary"] = summarize(transcript)
+    progress("extract")
+    result["action_items"] = extract_action_items(transcript)
+    result["key_decisions"] = extract_key_decisions(transcript)
+    result["open_questions"] = extract_questions(transcript)
+    progress("rag")
+    store = build_vector_store(transcript)
+    try:
+        result["rag_chain"] = load_rag_chain(store)
+    except Exception:
+        store.delete_collection()
+        raise
+    result["store"] = store
+    return result
 
-    transcript = transcribe_all(chunks,language)
-    print(f"raw transcription (first 300 characters ) {transcript[:300]}")
-
-    title = generate_title(transcript)
-
-    summary = summarize(transcript)
-
-    action_item = extract_action_items(transcript)
-
-    decisions = extract_key_decisions(transcript)
-    questions = extract_questions(transcript)
-    
-    rag_chain = build_rag_chain(transcript)
-
-    return {
-        "title": title,
-        "transcript": transcript,
-        "summary": summary,
-        "action_items": action_item,
-        "key_decisions": decisions,
-        "open_questions": questions,
-        "rag_chain": rag_chain,
-    }
 
 if __name__ == "__main__":
-    # CLI entry point
-    source = input("Enter YouTube URL or local file path: ").strip()
-    language = input("Language (english/hinglish): ").strip() or "english"
-    result = run_pipeline(source, language)
-
-    print("\n" + "=" * 60)
-    print(f"📌 Title: {result['title']}")
-    print(f"\n📋 Summary:\n{result['summary']}")
-    print(f"\n✅ Action Items:\n{result['action_items']}")
-    print(f"\n🔑 Key Decisions:\n{result['key_decisions']}")
-    print(f"\n❓ Open Questions:\n{result['open_questions']}")
-    print("=" * 60)
-
-    # Phase 2 — Chat with your meeting via RAG
-    print("\n💬 Chat with your meeting (type 'exit' to quit)\n")
-    rag_chain = result["rag_chain"]
-    while True:
-        question = input("You: ").strip()
-        if question.lower() in ["exit", "quit", "q"]:
-            print("👋 Goodbye!")
-            break
-        if not question:
-            continue
-        answer = ask_question(rag_chain, question)
-        print(f"\n🤖 Assistant: {answer}\n")
+    source = input("YouTube URL or local file: ").strip()
+    language = input("Language (english/hinglish): ").strip().lower() or "english"
+    result = run_pipeline(source, language, not os.getenv("MISTRAL_API_KEY"), print)
+    if "rag_chain" not in result:
+        print(result["transcript"])
+    else:
+        try:
+            for field in ("title", "summary", "action_items", "key_decisions", "open_questions"):
+                print(field, result[field], sep="\n")
+            while True:
+                question = input("Question (exit to quit): ").strip()
+                if question.lower() in ("exit", "quit", "q"):
+                    break
+                if question:
+                    print(ask_question(result["rag_chain"], question))
+        finally:
+            result["store"].delete_collection()

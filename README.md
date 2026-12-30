@@ -1,52 +1,55 @@
-🎬 AI Video Assistant
+# AI Video Assistant
 
-Transcribe · Summarise · Chat with your meetings using AI
+Turn a meeting recording or public YouTube video into a searchable transcript. Full analysis adds a summary, action items, decisions, open questions and chat grounded in the recording.
 
-An end-to-end AI-powered pipeline that takes any YouTube URL or local video/audio file and automatically generates a full transcript, meeting summary, action items, key decisions, and enables RAG-based Q&A — all through a sleek Streamlit UI.
+![Recording upload and analysis settings](docs/workspace.png)
 
-🖥️ Screenshots
+[Mobile view](docs/mobile.png) ? [Example meeting report](docs/report.png)
 
-Main Dashboard
-<img width="1916" height="793" alt="Screenshot 2026-06-04 145359" src="https://github.com/user-attachments/assets/32bdd961-9d40-48fc-81b5-b466c9cf03bb" />
+## Getting started
 
+1. Upload audio or video, paste a YouTube link, or select a file path when running locally.
+2. Choose the spoken language and output, then select **Start analysis**.
+3. Read the transcript, explore the report, or download a text copy before starting another session.
 
-Pipeline Status & RAG Chat
-<img width="1901" height="655" alt="Screenshot 2026-06-04 145419" src="https://github.com/user-attachments/assets/6f15dca9-9af5-47e8-b736-d3908893321f" />
-<img width="1628" height="664" alt="Screenshot 2026-06-04 150140 - Copy" src="https://github.com/user-attachments/assets/ba522bc1-f5fa-4a6d-9951-d4fd5d24857f" />
+| Mode | Processing | Required credentials |
+| --- | --- | --- |
+| English transcript | Whisper on the machine running the app | None |
+| Hinglish transcript | Sarvam transcribes and translates audio into English | SARVAM_API_KEY |
+| Full analysis and chat | Mistral processes transcript text. MiniLM and Chroma retrieve relevant passages. | MISTRAL_API_KEY, plus SARVAM_API_KEY for Hinglish |
 
+## Windows setup
 
-✨ Features
+Use Python 3.11–3.13 and put FFmpeg on PATH. Run PowerShell from the project folder.
 
-🎙️ Audio Transcription — OpenAI Whisper (local, no API cost)
-🌐 Hinglish Support — Sarvam AI translates Hindi/Hinglish → English
-📋 Auto Summary — Map-reduce summarization using Mistral LLM
-✅ Action Items — Automatically extracted from transcript
-🔑 Key Decisions — Identified and listed clearly
-❓ Open Questions — Unresolved topics flagged for follow-up
-💬 RAG Chat — Ask anything about your meeting using ChromaDB + HuggingFace
-📥 Download Report — Export full report as .txt file
-⏱️ Step Timing — See how long each pipeline stage took
-🏗️ Architecture
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r Requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python -m unittest -v test
+.\.venv\Scripts\python -m streamlit run app.py --server.address localhost
+```
 
-<img width="1024" height="1536" alt="image" src="https://github.com/user-attachments/assets/644592d4-ecc6-41f7-8a76-b98ea7917767" />
-🛠️ Tech Stack
+Keep .env private. Restart after editing it. English transcript-only mode works
+without API credentials. Whisper downloads the small model on first use.
+Hinglish sends audio to Sarvam and requires SARVAM_API_KEY. Full analysis
+sends text to Mistral and requires MISTRAL_API_KEY. Chat uses the MiniLM
+embedding model (downloaded on first use) and a separate in-memory Chroma
+collection per analysis. Old vector_db folders are ignored. Clear process
+memory by stopping the app. Use locally because file paths refer to the server.
 
-<img width="1024" height="1536" alt="image" src="https://github.com/user-attachments/assets/49b9c547-944d-44ea-8256-d10351ab010f" />
+## Deploy from GitHub to Vercel
 
-🚀 Usage
+1. Push the project, including the root Dockerfile, vercel.json, .dockerignore and docs directory, to the main branch.
+2. In the [Vercel dashboard](https://vercel.com/new), import Tarunpawar07/AI-Video-Assistant from GitHub. Authorize access to that repository if requested.
+3. Use the repository root as the Root Directory and **Container** as the framework preset. The Dockerfile installs CPU PyTorch and FFmpeg and starts Streamlit on port 80.
+4. Configure Production environment variables for the modes you plan to use. Copy real keys from your local .env into Vercel Settings. Keep the local .env private. WHISPER_MODEL defaults to small and SARVAM_STT_MODEL defaults to saaras:v4.
+5. Deploy. Open the generated URL and test an English transcript with a short audio file under 4 MB. Download the transcript, then test Full analysis if its key is configured. Redeploy after changing environment variables.
 
-Paste a YouTube URL or local file path in the sidebar
-Select language: English (Whisper) or Hinglish (Sarvam AI)
-Click ⚡ Analyse
-View auto-generated Title, Summary, Action Items, Decisions, Questions
-Use 💬 Chat to ask anything about your meeting
-Click 📥 Download Report to save the full report
+The hosted app accepts uploads up to 4 MB and public YouTube links. Local file paths are available on desktop. Models download on first use, and session results reside in memory. Long recordings can exceed the function duration or available memory. Check the build log for the final image size and the project's Large Functions eligibility if the image exceeds its allowance. Restrict deployment access before sharing an instance that uses your paid API keys.
 
-<img width="1536" height="1024" alt="image" src="https://github.com/user-attachments/assets/9d2029b0-bc1a-4090-9a0b-3c4c8539c8c2" />
-🙋 Author
+[Vercel container setup](https://vercel.com/changelog/deploy-a-container-from-a-plain-dockerfile) ? [Container limits](https://blog.vercel.com/kb/guide/vercel-docker-python-apps)
 
+## Author
 
-Tarun Pawar
-
-
-MCA — AI/ML Specialization 
+Tarun Pawar ? MCA, AI/ML Specialization

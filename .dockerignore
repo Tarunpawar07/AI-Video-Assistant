@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!Requirements.txt
+!app.py
+!main.py
+!workspace_ui.py
+!style.css
+!core/
+!core/*.py
+!utils/
+!utils/*.py
+!.streamlit/
+!.streamlit/config.toml

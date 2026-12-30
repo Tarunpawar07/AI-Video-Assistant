@@ -1,0 +1,19 @@
+[server]
+address = "localhost"
+headless = true
+runOnSave = true
+
+[theme]
+base = "light"
+primaryColor = "#5945D9"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F6FA"
+textColor = "#182139"
+borderColor = "#DCE0EA"
+showWidgetBorder = true
+baseRadius = "0.625rem"
+font = "sans serif"
+
+
+[client]
+toolbarMode = "viewer"
